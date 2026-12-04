@@ -16,46 +16,7 @@ class RecursosInfolist
         return $schema
             ->components([
 
-                
-                Section::make('Galería de Archivos')
-                    ->schema([
-                        RepeatableEntry::make('archivos') // Relación con la tabla hija
-                            ->schema([
-                                ImageEntry::make('assets_procesados.thumb')
-                                    ->label('Vista Previa')
-                                    // Inyectamos la URL firmada como el estado del componente
-                                    ->state(fn($record) => URL::temporarySignedRoute(
-                                        'admin.media.load', // La nueva ruta que creamos
-                                        now()->addMinutes(120),
-                                        ['archivo_id' => $record->id, 'version' => 'thumb']
-                                    ))
-                                    ->width(300)
-                                    ->height(200)
-                                    // El método url() define a dónde va el usuario al hacer CLIC
-                                    ->url(fn($record) => URL::temporarySignedRoute(
-                                        'admin.media.load', // La nueva ruta que creamos
-                                        now()->addMinutes(120),
-                                        ['archivo_id' => $record->id, 'version' => 'thumb']
-                                    ))
-                                    ->openUrlInNewTab(),
-                                // Si no se ha procesado, mostramos un placeholder
-                                //->defaultImageUrl(url('/images/placeholder-processing.png')),
-
-                                TextEntry::make('nombre_archivo_original')
-                                    ->label('Nombre'),
-
-                                TextEntry::make('status')->label('Estatus')
-                                    ->badge()
-                                    ->color(fn(string $state): string => match ($state) {
-                                        'listo' => 'success',
-                                        'en_cola' => 'warning',
-                                        'error' => 'danger',
-                                        default => 'gray',
-                                    }),
-                            ])
-                            ->grid(4) // Esto crea la apariencia de galería (4 columnas)
-                            ->columnSpanFull(),
-                    ])->columnSpanFull(),
+            
             ]);
     }
 }

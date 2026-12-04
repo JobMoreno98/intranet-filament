@@ -147,9 +147,15 @@ export function initVisor({ paginas, recursoId = 0, startIndex = null }) {
     // Salta directo a una página por su número "orden" (el mismo que indexa
     // Meilisearch). Si el visor está renderizando otra página espera a que
     // termine, en vez de descartar el salto como hace renderPage().
-    async function irAPagina(orden) {
-        let indice = paginas.findIndex((p) => Number(p.orden) === Number(orden));
-        if (indice < 0) indice = Number(orden) - 1; // respaldo: orden = posición + 1
+    async function irAPagina(numero, porPosicion = false) {
+        let indice = porPosicion
+            ? Number(numero) - 1
+            : paginas.findIndex((p) => Number(p.orden) === Number(numero));
+
+        if (!porPosicion && indice < 0) {
+            indice = Number(numero) - 1; // respaldo si no coincide ningún orden
+        }
+
         if (!paginas[indice]) return false;
 
         for (let i = 0; i < 60 && rendering; i++) {
@@ -285,6 +291,35 @@ export function initVisor({ paginas, recursoId = 0, startIndex = null }) {
 
     const prevBtn = document.getElementById("prev-page");
 
+    const jumpInput = document.getElementById("page-jump-input");
+
+    if (jumpInput) {
+        const manejarSalto = async () => {
+            const valor = parseInt(jumpInput.value, 10);
+
+            // Si escribe algo inválido o fuera de rango, restauramos el número actual
+            if (isNaN(valor) || valor < 1 || valor > paginas.length) {
+                jumpInput.value = currentPage + 1;
+                return;
+            }
+
+            // Usamos índice directo (valor - 1) para corresponder con el total "1 / N"
+            const ok = await irAPagina(valor, true);
+            if (!ok) {
+                jumpInput.value = currentPage + 1;
+            }
+        };
+
+        jumpInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                jumpInput.blur(); // Dispara el evento 'change'
+            }
+        });
+
+        jumpInput.addEventListener("change", manejarSalto);
+    }
+
     if (nextBtn) {
         nextBtn.addEventListener("click", async () => {
             await nextPage();
@@ -362,6 +397,11 @@ export function initVisor({ paginas, recursoId = 0, startIndex = null }) {
             const indicator = document.getElementById("page-indicator");
             if (indicator) {
                 indicator.innerText = `${currentPage + 1} / ${paginas.length}`;
+            }
+
+            const jumpInput = document.getElementById("page-jump-input");
+            if (jumpInput) {
+                jumpInput.value = currentPage + 1;
             }
 
             localStorage.setItem(STORAGE_KEY, index);

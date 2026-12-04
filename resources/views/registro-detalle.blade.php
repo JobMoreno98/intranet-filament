@@ -91,9 +91,14 @@
                                 </button>
                             </div>
 
-                            <div class="shrink-0 px-4 py-2 bg-zinc-900 border-t border-zinc-800 text-center">
-                                <p id="page-indicator" class="text-xs text-zinc-400 font-medium">1 /
-                                    {{ count($paginas ?? []) }}</p>
+                            <!-- Reemplaza el div de #page-indicator por este -->
+                            <div
+                                class="shrink-0 px-4 py-2 bg-zinc-900 border-t border-zinc-800 flex items-center justify-center gap-1.5 text-xs text-zinc-400 font-medium">
+                                <span>Página</span>
+                                <input id="page-jump-input" type="number" min="1" max="{{ count($paginas ?? []) }}"
+                                    value="{{ $paginaSolicitada ?? 1 }}" aria-label="Ir a la página"
+                                    class="w-14 px-1.5 py-0.5 text-center bg-zinc-800 border border-zinc-700 rounded text-white focus:outline-none focus:border-[#86212b] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" />
+                                <span>/ {{ count($paginas ?? []) }}</span>
                             </div>
 
                             <!-- Resultados de la búsqueda en todo el documento -->
