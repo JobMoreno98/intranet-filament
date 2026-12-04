@@ -120,15 +120,16 @@ class RecursosForm
                         ->columnSpanFull(),
                     Section::make('Archivos del Recurso')
                         ->schema([
-                            ChunkFileUpload::make('archivos_bulk')
+                            ChunkFileUpload::make('archivos_bulk')->label('Imagenes')
                                 ->multiple()
                                 ->chunkSize(8)          // MB
-                                ->parallelUploads(4)
+                                ->parallelUploads(4)->visible(fn($get) => in_array($get('tipo_media'), ['imagen']))
                                 ->acceptedFileTypes(['image/jpeg', 'image/png'])
                                 ->dehydrated(false),
 
                             ChunkFileUpload::make('video_bulk')->nullable()
-                                ->label('Subir archivos')->acceptedFileTypes([
+                                ->label('Subir archivos')
+                                ->acceptedFileTypes([
                                     'video/mp4',
                                     'video/quicktime',
                                     'video/x-matroska',
