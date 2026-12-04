@@ -32,9 +32,12 @@ class RecursosTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn(Builder $query) => $query->withExists([
-                'reportes as tiene_reportes_pendientes' => fn($q) => $q->pendiente(),
-            ]))->recordClasses(fn($record) => $record->tiene_reportes_pendientes
+            ->modifyQueryUsing(
+                fn(Builder $query) => $query
+                    ->withExists(['reportes as tiene_reportes_pendientes' => fn($q) => $q->pendiente()])
+                    ->withExists('archivos as tiene_archivos')
+            )
+            ->recordClasses(fn($record) => $record->tiene_reportes_pendientes
                 ? 'bg-danger-50 dark:bg-danger-950/20'
                 : null)
             ->columns([
@@ -80,6 +83,16 @@ class RecursosTable
                             ->modalCancelActionLabel('Cerrar')
                     )
                     ->tooltip(fn($state) => $state ? 'Tiene reportes sin atender' : 'Sin reportes pendientes'),
+                IconColumn::make('tiene_archivos')
+                    ->label('Digitalizado')
+                    ->boolean()
+                    ->trueIcon('heroicon-o-document-check')
+                    ->falseIcon('heroicon-o-minus-circle')
+                    ->trueColor('success')
+                    ->falseColor('gray')
+                    ->tooltip(fn($record) => $record->tiene_archivos ? 'Con documento digitalizado' : 'Sin documento digitalizado')
+                    ->alignCenter()
+                    ->sortable(),
 
             ])
             ->filters([
@@ -117,6 +130,16 @@ class RecursosTable
                     ->placeholder('Todos')
                     ->trueLabel('Solo fijados')
                     ->falseLabel('No fijados'),
+                TernaryFilter::make('tiene_archivos')
+                    ->label('Documento digitalizado')
+                    ->placeholder('Todos')
+                    ->trueLabel('Con documento digitalizado')
+                    ->falseLabel('Sin documento digitalizado')
+                    ->queries(
+                        true: fn(Builder $query) => $query->has('archivos'),
+                        false: fn(Builder $query) => $query->doesntHave('archivos'),
+                        blank: fn(Builder $query) => $query,
+                    ),
             ])
             ->recordActions([
                 // Todo lo de procesamiento va en un solo menú para no llenar la tabla de botones.
