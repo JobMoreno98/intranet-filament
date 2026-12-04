@@ -75,7 +75,7 @@
                             class="relative flex-1 lg:h-0 lg:min-h-0 w-full max-w-5xl mx-auto flex flex-col bg-zinc-800">
 
                             <div id="viewer"
-                                class="relative flex-1 min-h-[55vh] sm:min-h-[65vh] lg:min-h-0 overflow-hidden flex items-center justify-center p-4 group">
+                                class="relative flex-none h-[60dvh] sm:h-[65dvh] lg:flex-1 lg:h-auto lg:min-h-0 w-full min-w-0 overflow-hidden flex items-center justify-center p-4 group">
                                 <div id="panzoom-content" class="relative origin-center inline-block">
                                     <canvas id="page-canvas" class="block shadow-2xl bg-zinc-900"></canvas>
                                     <div id="ocr-layer" class="absolute top-0 left-0 w-full h-full pointer-events-none">

@@ -20,6 +20,8 @@
         total: 0,
         done: 0,
         failed: [],
+        loteSeq: 0,
+        loteDe: {},
         limit: 50,
         showAll: false,
         resumable: null,
@@ -40,6 +42,24 @@
     
         nameOf(path) {
             return String(path).split('/').pop().replace(/^[0-9a-f]{13}_(.+)$/i, '$1');
+        },
+    
+        // Cada tanda se ordena por nombre entre sí (orden natural: 2.jpg antes que 10.jpg)
+        // y se coloca después de las anteriores. Lo que ya existía (lote 0) conserva su orden.
+        ordenar(lista) {
+            const cmp = (a, b) => this.nameOf(a).localeCompare(this.nameOf(b), 'es', { numeric: true, sensitivity: 'base' });
+            return [...lista].sort((a, b) => {
+                const la = this.loteDe[a] || 0;
+                const lb = this.loteDe[b] || 0;
+                if (la !== lb) return la - lb;
+                return la === 0 ? 0 : cmp(a, b);
+            });
+        },
+    
+        // Orden global por nombre (acción manual): todo pasa a ser un solo lote
+        ordenarTodo() {
+            this.loteDe = {};
+            this.state = [...this.files()].sort((a, b) => this.nameOf(a).localeCompare(this.nameOf(b), 'es', { numeric: true, sensitivity: 'base' }));
         },
     
         isPdf(path) {
@@ -102,6 +122,8 @@
             // Se dispara UNA vez por selección (aunque sean 400 archivos)
             this.resumable.on('filesAdded', (added) => {
                 this.total += added.length;
+                const lote = ++this.loteSeq;
+                added.forEach((f) => { f.lote = lote; });
                 this.uploading = true;
                 this.resumable.upload();
             });
@@ -119,7 +141,12 @@
                         data = await r.json();
                     }
                     if (!data.path) throw new Error('Respuesta sin ruta');
-                    this.state = this.multiple ? [...this.files(), data.path] : data.path;
+                    if (this.multiple) {
+                        this.loteDe[data.path] = file.lote || 0;
+                        this.state = this.ordenar([...this.files(), data.path]);
+                    } else {
+                        this.state = data.path;
+                    }
                     this.done++;
                 } catch (e) {
                     console.error(e);
@@ -158,6 +185,7 @@
         removeAll() {
             if (!confirm('¿Quitar todos los archivos de la lista?')) return;
             this.state = this.multiple ? [] : null;
+            this.loteDe = {};
             this.resetStatus();
             this.uploading = false;
             this.current = '';
@@ -302,10 +330,16 @@
                     <span class="text-sm font-medium text-gray-950 dark:text-white"
                         x-text="files().length === 1 ? '1 archivo listo' : `${files().length} archivos listos`"></span>
                     @if (!$isDisabled)
+                        <div class="flex items-center gap-x-3">
+                        <button type="button" x-show="multiple && files().length > 1" @click="ordenarTodo()"
+                            class="text-xs font-medium text-gray-500 hover:underline dark:text-gray-400">
+                            Ordenar todo por nombre
+                        </button>
                         <button type="button" @click="removeAll()"
                             class="text-xs font-medium text-red-600 hover:underline dark:text-red-400">
                             Quitar todos
                         </button>
+                        </div>
                     @endif
                 </div>
 
