@@ -16,7 +16,12 @@ class AdminForm
     {
         return $schema
             ->components([
-                TextInput::make('name')->label('Nombre'),
+                TextInput::make('name')
+                    ->label('Nombre'),
+                TextInput::make('email')
+                    ->email()
+                    ->required()
+                    ->label('Correo'),
                 TextInput::make('password')
                     ->label('Contraseña')
                     ->password()

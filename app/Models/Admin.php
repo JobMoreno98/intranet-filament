@@ -33,11 +33,8 @@ class Admin extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
-        if ($panel->getId() === 'admin') {
-            return $this->hasRole('admin') || $this->hasRole('super_admin') || $this->hasRole('Super Admin');
-        }
-
-        return true;
+        $existingRoles = Role::query()->pluck('name');
+        return $this->roles()->whereIn('name', $existingRoles)->exists();
     }
 
     public function receivesBroadcastNotificationsOn(): string
