@@ -1,5 +1,4 @@
 <x-dynamic-component :component="$getFieldWrapperView()" :field="$field">
-
     @php
         $isDisabled = $isFieldDisabled();
         $acceptedTypes = $getAcceptedFileTypes() ?? [];
@@ -27,6 +26,10 @@
         resumable: null,
         isDisabled: {{ $isDisabled ? 'true' : 'false' }},
         multiple: {{ $isMultiple() ? 'true' : 'false' }},
+        failed: [],
+        failedFiles: [],
+        autoRetryRounds: 0,
+    
     
         // Siempre trabajamos con un arreglo, aunque el estado viejo sea una cadena o null
         files() {
@@ -99,17 +102,15 @@
                     };
                 },
                 chunkSize: chunkMb * 1024 * 1024,
-                // En modo multiple los trozos no son exactos: un archivo < 2x chunkSize viaja en un solo trozo
                 forceChunkSize: !self.multiple,
                 simultaneousUploads: parallel,
-                // En modo multiple se evita un GET extra por trozo; en modo simple se conserva la reanudación
                 testChunks: !self.multiple,
-                maxChunkRetries: 5,
-                chunkRetryInterval: 2000,
-                permanentErrors: [400, 404, 415, 500, 501],
+                maxChunkRetries: 8, // más margen ante microcortes
+                chunkRetryInterval: 3000, // 3s entre reintentos de trozo
+                // Quitamos 500 y 501 para que sí se reintenten si PHP tiene un hipo temporal
+                permanentErrors: [400, 415],
                 xhrTimeout: 60000,
                 prioritizeFirstAndLastChunk: false,
-                // Identificador único por archivo: evita que dos archivos con mismo nombre y tamaño se mezclen
                 generateUniqueIdentifier(file) {
                     const limpio = (file.webkitRelativePath || file.fileName || file.name || 'archivo').replace(/[^A-Za-z0-9_.-]/g, '_');
                     return Date.now() + '-' + Math.random().toString(36).slice(2, 10) + '-' + file.size + '-' + limpio;
@@ -158,14 +159,31 @@
     
             // Sin alert() por archivo: con 400 serían 400 ventanas. Se acumulan y se muestran abajo.
             this.resumable.on('fileError', (file, message) => {
-                console.error('Error tras reintentos en ' + file.fileName + ':', message);
-                this.failed.push(file.fileName);
-                this.resumable.removeFile(file);
+                console.warn('Reintentando luego ' + file.fileName + ':', message);
+                if (!this.failedFiles.some((f) => f.uniqueIdentifier === file.uniqueIdentifier)) {
+                    this.failedFiles.push(file);
+                }
             });
     
             this.resumable.on('complete', () => {
+                // Pasada automática silenciosa tipo Google Drive (hasta 2 rondas extra)
+                if (this.failedFiles.length > 0 && this.autoRetryRounds < 2) {
+                    this.autoRetryRounds++;
+                    const aReintentar = [...this.failedFiles];
+                    this.failedFiles = [];
+    
+                    setTimeout(() => {
+                        aReintentar.forEach((f) => f.retry());
+                        this.resumable.upload();
+                    }, 4000);
+                    return;
+                }
+    
+                // Solo si después de las rondas automáticas siguen fallando, los mostramos en la lista
+                this.failed = this.failedFiles.map((f) => f.fileName);
                 this.uploading = false;
                 this.current = '';
+                this.autoRetryRounds = 0;
                 if (this.$refs.fileInput) this.$refs.fileInput.value = '';
             });
         },
@@ -175,7 +193,16 @@
             this.done = 0;
             this.failed = [];
         },
-    
+        retryFailed() {
+            if (!this.resumable || this.failedFiles.length === 0) return;
+            const aReintentar = [...this.failedFiles];
+            this.failedFiles = [];
+            this.failed = [];
+            this.uploading = true;
+            this.autoRetryRounds = 0;
+            aReintentar.forEach((f) => f.retry());
+            this.resumable.upload();
+        },
         removeAt(index) {
             if (!confirm('¿Estás seguro de quitar este archivo?')) return;
             const resto = this.files().filter((_, i) => i !== index);
@@ -199,8 +226,8 @@
             }
         }
     }" x-init="setupResumable()" data-upload-url="{{ $getUploadUrl() }}"
-        data-accepted-types='{{ json_encode($acceptedTypes) }}'
-        data-chunk-mb="{{ $getChunkSizeMb() }}" data-parallel="{{ $getParallelUploads() }}">
+        data-accepted-types='{{ json_encode($acceptedTypes) }}' data-chunk-mb="{{ $getChunkSizeMb() }}"
+        data-parallel="{{ $getParallelUploads() }}">
 
         <div class="fi-fo-placeholder flex flex-col gap-y-4">
 
@@ -227,7 +254,12 @@
                     <p class="text-sm text-gray-600 dark:text-gray-400">
                         <span class="font-semibold text-guinda dark:text-guinda-dark"
                             x-text="isDragging ? 'Suelta los archivos aquí' : 'Haz clic para seleccionar'"></span>
-                        <span x-show="!isDragging">o arrastra @if ($isMultiple()) tus archivos @else tu archivo @endif</span>
+                        <span x-show="!isDragging">o arrastra @if ($isMultiple())
+                                tus archivos
+                            @else
+                                tu archivo
+                            @endif
+                        </span>
                     </p>
 
                     <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">
@@ -239,7 +271,8 @@
                         @endif
                     </p>
 
-                    <input x-ref="fileInput" type="file" @if ($isMultiple()) multiple @endif class="sr-only"
+                    <input x-ref="fileInput" type="file" @if ($isMultiple()) multiple @endif
+                        class="sr-only"
                         @if ($acceptedTypes) accept="{{ implode(',', $acceptedTypes) }}" @endif />
                 </label>
             </div>
@@ -256,8 +289,7 @@
                             xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor"
                                 stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor"
-                                d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
                         </svg>
                         {{-- Completado sin fallos --}}
                         <svg x-show="finished && failed.length === 0" class="w-5 h-5 text-green-600 shrink-0"
@@ -290,8 +322,8 @@
                     </div>
                 </div>
 
-                <div class="w-full h-2 mt-3 overflow-hidden bg-gray-200 rounded-full dark:bg-gray-700" role="progressbar"
-                    aria-valuemin="0" aria-valuemax="100" :aria-valuenow="percent">
+                <div class="w-full h-2 mt-3 overflow-hidden bg-gray-200 rounded-full dark:bg-gray-700"
+                    role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="percent">
                     <div class="h-2 transition-all duration-200 rounded-full"
                         :class="finished && failed.length === 0 ? 'bg-green-600' : 'bg-guinda'"
                         :style="`width: ${percent}%`"></div>
@@ -300,8 +332,7 @@
                 <p x-show="uploading && current" class="mt-2 text-xs text-gray-500 truncate dark:text-gray-400"
                     x-text="`Archivo actual: ${current}`"></p>
 
-                <p x-show="uploading"
-                    class="mt-2 text-xs text-amber-700 dark:text-amber-400">
+                <p x-show="uploading" class="mt-2 text-xs text-amber-700 dark:text-amber-400">
                     Espera a que termine antes de guardar el formulario; solo se guardan los archivos ya subidos.
                 </p>
             </div>
@@ -315,6 +346,10 @@
                         <li class="truncate" x-text="nombre"></li>
                     </template>
                 </ul>
+                <button type="button" @click="retryFailed()"
+                    class="mt-2 px-3 py-1 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700">
+                    Reintentar fallidos
+                </button>
                 <p class="mt-2 text-xs">Vuelve a seleccionarlos para reintentar.</p>
             </div>
 
@@ -331,14 +366,14 @@
                         x-text="files().length === 1 ? '1 archivo listo' : `${files().length} archivos listos`"></span>
                     @if (!$isDisabled)
                         <div class="flex items-center gap-x-3">
-                        <button type="button" x-show="multiple && files().length > 1" @click="ordenarTodo()"
-                            class="text-xs font-medium text-gray-500 hover:underline dark:text-gray-400">
-                            Ordenar todo por nombre
-                        </button>
-                        <button type="button" @click="removeAll()"
-                            class="text-xs font-medium text-red-600 hover:underline dark:text-red-400">
-                            Quitar todos
-                        </button>
+                            <button type="button" x-show="multiple && files().length > 1" @click="ordenarTodo()"
+                                class="text-xs font-medium text-gray-500 hover:underline dark:text-gray-400">
+                                Ordenar todo por nombre
+                            </button>
+                            <button type="button" @click="removeAll()"
+                                class="text-xs font-medium text-red-600 hover:underline dark:text-red-400">
+                                Quitar todos
+                            </button>
                         </div>
                     @endif
                 </div>
