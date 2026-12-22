@@ -45,23 +45,20 @@ export function initVisor({ paginas, recursoId = 0, startIndex = null }) {
     // PANZOOM
     // =========================
 
+    let baseScale = 1.0;
+
     const panzoom = Panzoom(panzoomContent, {
         startScale: 1.0,
         maxScale: 8,
         minScale: 0.8,
         contain: "invert",
         cursor: "default",
-        step: 0.2,
+        step: 0.15, // más suave que 0.2
         canvas: true,
-        // Al centrar el contenedor, el transform origin debe ser coherente
+        touchAction: "none",
+        pinchAndPan: false,
         transformOrigin: { x: 0.5, y: 0.5 },
-        // Clave: si el gesto empieza sobre una palabra del OCR, Panzoom no
-        // debe interceptarlo, para permitir seleccionar texto sin mover la imagen
         exclude: [ocrLayer],
-    });
-
-    viewer.addEventListener("wheel", panzoom.zoomWithWheel, {
-        passive: true,
     });
 
     // =========================
@@ -912,4 +909,7 @@ function initBusquedaDocumento({ irAPagina, resaltar }) {
     cerrarBtn?.addEventListener("click", cerrar);
 
     return { buscar, cerrar };
+}
+function estaConZoom() {
+    return panzoom.getScale() > baseScale * 1.05;
 }

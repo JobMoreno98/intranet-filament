@@ -26,9 +26,9 @@
         resumable: null,
         isDisabled: {{ $isDisabled ? 'true' : 'false' }},
         multiple: {{ $isMultiple() ? 'true' : 'false' }},
-        failed: [],
         failedFiles: [],
         autoRetryRounds: 0,
+        retrying: false,
     
     
         // Siempre trabajamos con un arreglo, aunque el estado viejo sea una cadena o null
@@ -122,9 +122,12 @@
     
             // Se dispara UNA vez por selección (aunque sean 400 archivos)
             this.resumable.on('filesAdded', (added) => {
-                this.total += added.length;
-                const lote = ++this.loteSeq;
-                added.forEach((f) => { f.lote = lote; });
+                if (!this.retrying) {
+                    this.total += added.length;
+                    const lote = ++this.loteSeq;
+                    added.forEach((f) => { f.lote = lote; });
+                }
+                this.retrying = false;
                 this.uploading = true;
                 this.resumable.upload();
             });
@@ -157,12 +160,18 @@
                 this.resumable.removeFile(file);
             });
     
-            // Sin alert() por archivo: con 400 serían 400 ventanas. Se acumulan y se muestran abajo.
             this.resumable.on('fileError', (file, message) => {
                 console.warn('Reintentando luego ' + file.fileName + ':', message);
                 if (!this.failedFiles.some((f) => f.uniqueIdentifier === file.uniqueIdentifier)) {
-                    this.failedFiles.push(file);
+                    // Guardamos el objeto File nativo (file.file) por si Resumable lo descarta
+                    this.failedFiles.push({
+                        uniqueIdentifier: file.uniqueIdentifier,
+                        fileName: file.fileName,
+                        raw: file.file,
+                        lote: file.lote || 0,
+                    });
                 }
+                this.resumable.removeFile(file);
             });
     
             this.resumable.on('complete', () => {
@@ -173,13 +182,14 @@
                     this.failedFiles = [];
     
                     setTimeout(() => {
-                        aReintentar.forEach((f) => f.retry());
-                        this.resumable.upload();
-                    }, 4000);
+                        this.retrying = true;
+                        aReintentar.forEach((item) => {
+                            this.resumable.addFile(item.raw);
+                        });
+                    }, 3000);
                     return;
                 }
     
-                // Solo si después de las rondas automáticas siguen fallando, los mostramos en la lista
                 this.failed = this.failedFiles.map((f) => f.fileName);
                 this.uploading = false;
                 this.current = '';
@@ -200,8 +210,10 @@
             this.failed = [];
             this.uploading = true;
             this.autoRetryRounds = 0;
-            aReintentar.forEach((f) => f.retry());
-            this.resumable.upload();
+            this.retrying = true;
+            aReintentar.forEach((item) => {
+                this.resumable.addFile(item.raw);
+            });
         },
         removeAt(index) {
             if (!confirm('¿Estás seguro de quitar este archivo?')) return;
