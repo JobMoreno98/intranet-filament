@@ -61,6 +61,10 @@ export function initVisor({ paginas, recursoId = 0, startIndex = null }) {
         exclude: [ocrLayer],
     });
 
+    function estaConZoom() {
+        return panzoom.getScale() > baseScale * 1.05;
+    }
+
     // =========================
     // CACHE
     // =========================
@@ -194,23 +198,11 @@ export function initVisor({ paginas, recursoId = 0, startIndex = null }) {
     // =========================
 
     viewer.addEventListener("click", async (e) => {
-        // evitar navegación al hacer clic sobre una palabra del OCR
-        if (e.target.closest("#ocr-layer")) {
-            return;
-        }
-
-        // evitar navegación accidental si el usuario acaba de seleccionar texto
-        if (window.getSelection().toString().length > 0) {
-            return;
-        }
-
-        // evitar navegación accidental mientras zoom
-        if (panzoom.getScale() > 1.05) {
-            return;
-        }
+        if (e.target.closest("#ocr-layer")) return;
+        if (window.getSelection().toString().length > 0) return;
+        if (estaConZoom()) return;
 
         const middle = viewer.clientWidth / 2;
-
         if (e.clientX > middle) {
             await nextPage();
         } else {
@@ -224,34 +216,34 @@ export function initVisor({ paginas, recursoId = 0, startIndex = null }) {
 
     let touchStartX = 0;
     let touchStartedOnText = false;
+    let huboMultiTouch = false;
 
     viewer.addEventListener(
         "touchstart",
         (e) => {
             touchStartX = e.touches[0].clientX;
             touchStartedOnText = !!e.target.closest("#ocr-layer");
+            huboMultiTouch = e.touches.length > 1;
+        },
+        { passive: true },
+    );
+
+    viewer.addEventListener(
+        "touchmove",
+        (e) => {
+            if (e.touches.length > 1) {
+                huboMultiTouch = true;
+            }
         },
         { passive: true },
     );
 
     viewer.addEventListener("touchend", async (e) => {
-        // si el gesto empezó sobre una palabra, dejamos que el navegador
-        // maneje la selección táctil en vez de interpretarlo como swipe
-        if (touchStartedOnText) {
-            return;
-        }
+        if (touchStartedOnText) return;
+        if (huboMultiTouch || estaConZoom()) return;
 
         const deltaX = e.changedTouches[0].clientX - touchStartX;
-
-        // swipe horizontal
-        if (Math.abs(deltaX) < 120) {
-            return;
-        }
-
-        // no cambiar página si zoom
-        if (panzoom.getScale() > 1.07) {
-            return;
-        }
+        if (Math.abs(deltaX) < 140) return;
 
         if (deltaX < 0) {
             await nextPage();
@@ -444,6 +436,8 @@ export function initVisor({ paginas, recursoId = 0, startIndex = null }) {
             if (scaleWidth < initialScale) {
                 initialScale = scaleWidth;
             }
+
+            baseScale = initialScale;
 
             // 4. Actualizamos Panzoom para que permita esta nueva escala
             panzoom.setOptions({
@@ -909,7 +903,4 @@ function initBusquedaDocumento({ irAPagina, resaltar }) {
     cerrarBtn?.addEventListener("click", cerrar);
 
     return { buscar, cerrar };
-}
-function estaConZoom() {
-    return panzoom.getScale() > baseScale * 1.05;
 }

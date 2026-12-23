@@ -123,8 +123,17 @@ class RecursosForm
                             ChunkFileUpload::make('archivos_bulk')->label('Imagenes')
                                 ->multiple()
                                 ->chunkSize(8)          // MB
-                                ->parallelUploads(4)->visible(fn($get) => in_array($get('tipo_media'), ['imagen']))
-                                ->acceptedFileTypes(['image/jpeg', 'image/png'])
+                                ->parallelUploads(4)
+                                ->visible(fn($get) => in_array($get('tipo_media'), ['imagen','pdf']))
+                                ->acceptedFileTypes([
+                                    'image/jpeg',
+                                    'image/png',
+                                    'application/pdf',
+                                    '.jpg',
+                                    '.jpeg',
+                                    '.png',
+                                    '.pdf',
+                                ])
                                 ->dehydrated(false),
 
                             ChunkFileUpload::make('video_bulk')->nullable()
